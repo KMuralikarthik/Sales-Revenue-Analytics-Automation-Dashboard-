@@ -1,0 +1,78 @@
+{
+  "name": "Daily_ETL_Trigger",
+  "description": "Automates end-to-end data ingestion pipeline and completely eliminates manual DB scraping.",
+  "triggers": {
+    "Recurrence": {
+      "type": "Recurrence",
+      "inputs": {
+        "frequency": "Day",
+        "interval": 1,
+        "startTime": "2026-01-01T06:00:00Z"
+      }
+    },
+    "WhenAnItemIsCreated": {
+      "type": "OpenApiConnection",
+      "inputs": {
+        "host": {
+          "connectionName": "shared_sharepointonline",
+          "operationId": "GetOnNewItems"
+        },
+        "parameters": {
+          "dataset": "https://wipro.sharepoint.com/sites/ITOperations",
+          "table": "bd0532ea-1234-abcd-5678-0123456789ab"
+        }
+      }
+    }
+  },
+  "actions": {
+    "RefreshDataset": {
+      "type": "OpenApiConnection",
+      "runAfter": {},
+      "inputs": {
+        "host": {
+          "connectionName": "shared_powerbi",
+          "operationId": "RefreshDataset"
+        },
+        "parameters": {
+          "groupId": "workspace-1234",
+          "datasetId": "kpi-dashboard-ds-5678"
+        }
+      }
+    },
+    "CheckRefreshStatus": {
+      "type": "Until",
+      "runAfter": {
+         "RefreshDataset": ["Succeeded"]
+      },
+      "expression": "@equals(outputs('GetRefreshStatus')?['body/status'], 'Completed')",
+      "actions": {
+         "Delay": {
+            "type": "Wait",
+            "inputs": {
+               "interval": {
+                  "unit": "Minute",
+                  "count": 1
+               }
+            }
+         }
+      }
+    },
+    "SendNotificationEmail": {
+      "type": "OpenApiConnection",
+      "runAfter": {
+        "CheckRefreshStatus": ["Succeeded"]
+      },
+      "inputs": {
+        "host": {
+          "connectionName": "shared_office365",
+          "operationId": "SendEmailV2"
+        },
+        "parameters": {
+          "To": "leadership@wipro.com",
+          "Subject": "SUCCESS: Real-time KPI Dashboard Suite has been refreshed",
+          "Body": "The Sharepoint data has been synced with CRM sources, and the PowerBI dashboard is ready for executive consumption."
+        }
+      }
+    }
+  }
+}
